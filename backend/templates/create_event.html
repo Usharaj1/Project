@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Create Event</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-r from-indigo-900 via-purple-800 to-indigo-900 min-h-screen flex items-center justify-center">
+  <main class="w-full max-w-5xl p-8">
+    <!-- Header -->
+    <h1 class="text-4xl font-bold text-center text-white mb-10 drop-shadow-lg">Event Management</h1>
+    <h2 class="text-4xl font-bold text-center text-white mb-10 drop-shadow-lg">✨ Create Your Event ✨</h2>
+
+    <!-- Form Section -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+      
+      <!-- Event Form -->
+      <form id="createEventForm" class="bg-white/10 backdrop-blur-lg shadow-xl rounded-2xl p-8 space-y-6 text-white border border-purple-400/30">
+        <h2 class="text-2xl font-semibold mb-4">📅 Event Details</h2>
+        
+        <label class="block">
+          <span class="text-sm">Event Name</span>
+          <input type="text" name="name" id="name" required class="w-full mt-1 px-3 py-2 rounded-lg bg-white/20 border border-purple-300 focus:ring-2 focus:ring-purple-400 outline-none">
+        </label>
+
+        <label class="block">
+          <span class="text-sm">Date</span>
+          <input type="date" name="date" id="date" required class="w-full mt-1 px-3 py-2 rounded-lg bg-white/20 border border-purple-300 focus:ring-2 focus:ring-purple-400 outline-none">
+        </label>
+
+        <label class="block">
+          <span class="text-sm">Time</span>
+          <input type="time" name="time" id="time" required class="w-full mt-1 px-3 py-2 rounded-lg bg-white/20 border border-purple-300 focus:ring-2 focus:ring-purple-400 outline-none">
+        </label>
+
+        <!-- <label class="block"> 
+          <span class="text-sm">Location</span>
+          <input type="text" name="location" id="location" placeholder="Venue address or city" required class="w-full mt-1 px-3 py-2 rounded-lg bg-white/20 border border-purple-300 focus:ring-2 focus:ring-purple-400 outline-none">
+        </label> -->
+        <label class="block">
+          <span class="text-sm">Location</span>
+          <div class="flex gap-2 mt-1">
+            <input type="text" name="location" id="location" placeholder="Click 'Pick from Map' or type manually"
+               required class="flex-1 px-3 py-2 rounded-lg bg-white/20 border border-purple-300 focus:ring-2 focus:ring-purple-400 outline-none">
+            <!--<button type="button" onclick="window.location.href='/map_view'" 
+              class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow">
+              Pick from Map
+            </button> -->
+
+            <button type="button" id="mapBtn"
+              class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow">
+              Pick from Map
+            </button>
+
+          </div>
+        </label>
+
+        <!-- 🔥 Slot Availability Indicator -->
+        <p id="slotStatus" class="text-sm mt-2"></p>
+
+        <button type="submit" id="submitBtn" class="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-lg font-semibold shadow-lg">Create Event</button>
+      </form>
+
+      <!-- Dashboard & RSVP Links -->
+      <div class="bg-white/10 backdrop-blur-lg shadow-xl rounded-2xl p-8 text-white border border-purple-400/30">
+        <h2 class="text-2xl font-semibold mb-4">🎟️ Event Dashboard</h2>
+        
+        <a href="/dashboard" target="_blank" class="block w-full text-center py-3 mb-4 rounded-xl bg-green-600 hover:bg-green-700 font-semibold shadow-md">Go to Dashboard</a>
+        
+        <!-- RSVP Result -->
+        <section id="result" class="hidden space-y-4">
+          <h3 class="text-xl font-semibold">✅ Event Created</h3>
+          <p id="msg"></p>
+          <p class="text-sm">Share this RSVP URL with guests:</p>
+          
+          <input id="rsvpUrl" readonly class="w-full p-2 rounded-lg bg-white/20 border border-purple-300 text-white">
+
+          <div class="flex gap-3 mt-3">
+            <button type="button" id="copyBtn" class="flex-1 py-2 rounded-lg bg-purple-600 hover:bg-purple-700">Copy link</button>
+            <a id="whatsappShare" target="_blank" rel="noopener" class="flex-1 py-2 text-center rounded-lg bg-green-500 hover:bg-green-600">WhatsApp</a>
+            <a id="facebookShare" target="_blank" rel="noopener" class="flex-1 py-2 text-center rounded-lg bg-blue-600 hover:bg-blue-700">Facebook</a>
+          </div>
+        </section>
+
+        <!-- Check-in -->
+        <div class="mt-6">
+          <a href="{{ url_for('checkin_page') }}" class="block w-full text-center py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-semibold shadow-md">
+            Go to Check-in Page
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Venue Suggestions -->
+    <div class="mt-12 text-white">
+      <h3 class="text-2xl font-semibold mb-4">📍 Suggested Venues Near You</h3>
+      <div id="venues" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+    </div>
+  </main>
+
+  <!-- JS -->
+  <script>
+
+    window.addEventListener("load", () => {
+    // Clear old stored data on fresh load
+      localStorage.removeItem("eventFormData");
+      localStorage.removeItem("selectedVenue");
+    });
+
+    const form = document.getElementById('createEventForm');
+    const result = document.getElementById('result');
+    const msg = document.getElementById('msg');
+    const rsvpUrlInput = document.getElementById('rsvpUrl');
+    const copyBtn = document.getElementById('copyBtn');
+    const whatsappShare = document.getElementById('whatsappShare');
+    const facebookShare = document.getElementById('facebookShare');
+    const slotStatus = document.getElementById('slotStatus');
+    const submitBtn = document.getElementById('submitBtn');
+
+    // 🟣 Real-time Slot Availability Check
+    async function checkSlotAvailability() {
+      const date = document.getElementById('date').value;
+      const time = document.getElementById('time').value;
+      const location = document.getElementById('location').value;
+
+      if (!date || !time || !location) {
+        slotStatus.textContent = '';
+        submitBtn.disabled = false;
+        return;
+      }
+
+      try {
+        const res = await fetch('/check_slot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date, time, location })
+        });
+        const json = await res.json();
+
+        if (json.available) {
+          slotStatus.textContent = '✅ Slot available';
+          slotStatus.className = 'text-sm mt-2 text-green-400';
+          submitBtn.disabled = false;
+        } else {
+          slotStatus.textContent = `❌ Slot already booked (${json.event_name})`;
+          slotStatus.className = 'text-sm mt-2 text-red-400';
+          submitBtn.disabled = true;
+        }
+      } catch (err) {
+        console.error('Error checking slot:', err);
+      }
+    }
+
+    // Trigger slot check on input changes
+    document.getElementById('date').addEventListener('change', checkSlotAvailability);
+    document.getElementById('time').addEventListener('change', checkSlotAvailability);
+    document.getElementById('location').addEventListener('input', checkSlotAvailability);
+
+    // Existing event creation logic
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById('name').value,
+        date: document.getElementById('date').value,
+        time: document.getElementById('time').value,
+        location: document.getElementById('location').value
+      };
+
+      try {
+        const res = await fetch('/create_event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+
+        if (res.ok) {
+          /*result.classList.remove("hidden");
+          msg.textContent = json.message || 'Created';
+          rsvpUrlInput.value = json.rsvp_url;
+
+          localStorage.setItem("eventId", json.event_id);
+
+          whatsappShare.href = `https://api.whatsapp.com/send?text=${encodeURIComponent('RSVP here: ' + json.rsvp_url)}`;
+          facebookShare.href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(json.rsvp_url)}`;
+
+          if (json.event_id) {
+            const vres = await fetch(`/venue_suggestions/${json.event_id}`);
+            const vjson = await vres.json();
+            renderVenues(vjson.venues || []);
+          }
+
+          if (json.redirect_url) {
+            window.location.href = json.redirect_url;
+          }*/
+          result.classList.remove("hidden");
+          msg.textContent = json.message || 'Created';
+          rsvpUrlInput.value = json.rsvp_url;
+
+          // ✅ ADD THIS PART HERE
+          localStorage.removeItem("eventId");
+          localStorage.removeItem("selectedVenue");
+
+          // OPTIONAL: also clear form fields
+          form.reset();
+
+          whatsappShare.href = `https://api.whatsapp.com/send?text=${encodeURIComponent('RSVP here: ' + json.rsvp_url)}`;
+          facebookShare.href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(json.rsvp_url)}`;
+        } else {
+          alert(json.message || 'Error creating event');
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Could not reach server.');
+      }
+    });
+
+    function renderVenues(venues) {
+      const container = document.getElementById('venues');
+      container.innerHTML = '';
+      if (!venues.length) { 
+        container.innerText = 'No venues found'; 
+        return; 
+      }
+
+      venues.forEach(v => {
+        const card = document.createElement('div');
+        card.className = 'bg-white/10 backdrop-blur-md p-4 rounded-xl shadow-lg border border-purple-400/30';
+        const imgSrc = v.photo_reference ? `/place_photo?ref=${v.photo_reference}&maxwidth=400` : 'static/images/mock_venue1.jpg';
+
+        card.innerHTML = `
+          <img src="${imgSrc}" alt="${v.name}" class="w-full h-40 object-cover rounded-lg mb-3">
+          <h4 class="text-lg font-semibold">${v.name}</h4>
+          <p class="text-sm">${v.address || ''}</p>
+          <p class="text-sm">⭐ ${v.rating || '—'} (${v.user_ratings_total || 0})</p>
+          <a target="_blank" href="https://www.stadiamaps.com/map?lat=${v.latitude || ''}&lon=${v.longitude || ''}&zoom=15" class="text-indigo-400 underline">Open in StadiaMaps</a>
+        `;
+        container.appendChild(card);
+      });
+    }
+    // 🗺️ Auto-fill location from map selection
+    const savedVenue = localStorage.getItem("selectedVenue");
+    if (savedVenue) {
+        const venue = JSON.parse(savedVenue);
+        document.getElementById('location').value = venue.address;
+        localStorage.removeItem("selectedVenue"); // clear after use
+      }
+
+    const savedForm = localStorage.getItem("eventFormData");
+
+    if (savedForm) {
+      const data = JSON.parse(savedForm);
+
+      document.getElementById('name').value = data.name;
+      document.getElementById('date').value = data.date;
+      document.getElementById('time').value = data.time;
+    }
+    
+    /*document.getElementById('mapBtn').addEventListener('click', () => {
+      const eventId = localStorage.getItem("eventId");
+
+      if (!eventId) {
+        alert("Please create the event first!");
+        return;
+      } 
+
+      window.location.href = `/map_view/${eventId}`;
+    });*/
+    document.getElementById('mapBtn').addEventListener('click', () => {
+
+      const name = document.getElementById('name').value;
+      const date = document.getElementById('date').value;
+      const time = document.getElementById('time').value;
+
+      // ✅ Save everything before leaving page
+      localStorage.setItem("eventFormData", JSON.stringify({
+        name,
+        date,
+        time
+      }));
+
+      window.location.href = "/map_view";
+    });
+
+    document.addEventListener("DOMContentLoaded", () => {
+
+  // Restore form data
+  const savedForm = localStorage.getItem("eventFormData");
+  if (savedForm) {
+    const data = JSON.parse(savedForm);
+
+    document.getElementById('name').value = data.name || "";
+    document.getElementById('date').value = data.date || "";
+    document.getElementById('time').value = data.time || "";
+  }
+
+  // Restore venue
+  const savedVenue = localStorage.getItem("selectedVenue");
+  if (savedVenue) {
+    const venue = JSON.parse(savedVenue);
+
+    document.getElementById('location').value =
+      venue.name + " - " + venue.address;
+
+    localStorage.removeItem("selectedVenue");
+  }
+});
+
+    copyBtn.addEventListener('click', () => {
+      const url = rsvpUrlInput.value;
+
+      if (!url) {
+        alert("No link to copy!");
+        return;
+      }
+
+      navigator.clipboard.writeText(url)
+      .then(() => {
+        copyBtn.textContent = "Copied! ✅";
+        setTimeout(() => {
+          copyBtn.textContent = "Copy link";
+        }, 2000);
+      })
+      .catch(err => {
+        console.error(err);
+        alert("Failed to copy");
+      });
+    });
+  </script>
+</body>
+</html>

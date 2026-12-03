@@ -1,0 +1,18 @@
+<!DOCTYPE html> 
+<html> 
+  <head> 
+    <title>Dashboard - All Events</title> 
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet"> 
+  </head> 
+  <body class="bg-purple-300 p-6 text-center "> 
+    <h1 class="text-3xl font-bold mb-6">🌟 All Events 🌟</h1> 
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6"> 
+      {% for event in events %} 
+      <div class="bg-purple-100 rounded-2xl shadow-lg p-4"> 
+        <img src="{{ event.image_url or 'https://via.placeholder.com/400x200' }}" alt="Venue Image" class="rounded-xl mb-4 w-full h-40 object-cover"> 
+        <h2 class="text-xl font-semibold">{{ event.name }}</h2> 
+        <p class="text-gray-600">{{ event.date }} @ {{ event.location }}</p> 
+        <a href="/dashboard/{{ event.event_id }}" class="mt-3 inline-block bg-blue-600 text-white px-4 py-2 rounded-lg">View Dashboard</a> 
+      </div> {% endfor %} </div> 
+  </body> 
+</html>

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Decoration Ideas</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  <style>
+    body {
+      font-family: "Poppins", sans-serif;
+      background: #f9fafb;
+      color: #333;
+      padding: 20px;
+    }
+    main.container {
+      max-width: 700px;
+      margin: auto;
+      background: #fff;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+    h1 {
+      text-align: center;
+      color: #4a148c;
+    }
+    button {
+      background: #7b1fa2;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    button:hover {
+      background: #6a1b9a;
+    }
+    img {
+      display: block;
+      margin: 16px auto;
+      border-radius: 12px;
+      max-width: 100%;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>AI Decoration Ideas</h1>
+    <p>Event ID: <strong>{{ event_id }}</strong></p>
+
+    <form id="decorForm">
+      <label>
+        Choose Style / Theme:
+        <input type="text" id="theme" placeholder="e.g., Rustic Wedding, Neon Party" required />
+      </label>
+      <br><br>
+      <button type="submit">✨ Generate Ideas</button>
+    </form>
+
+    <section id="ideaSection" style="display:none; margin-top:24px;">
+      <h3>🎨 AI-Generated Decoration Ideas</h3>
+      <p id="ideaText"></p>
+      <div id="imageContainer"></div>
+    </section>
+  </main>
+
+  <script>
+    const eventId = "{{ event_id }}";
+    const form = document.getElementById('decorForm');
+    const section = document.getElementById('ideaSection');
+    const ideaText = document.getElementById('ideaText');
+    const imageContainer = document.getElementById('imageContainer');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const theme = document.getElementById('theme').value.trim();
+      if (!theme) return;
+
+      section.style.display = 'none';
+      ideaText.textContent = '✨ Generating decoration ideas... please wait';
+      imageContainer.innerHTML = '';
+
+      try {
+        const res = await fetch(`/decoration_ideas/${eventId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ theme })
+        });
+
+        const data = await res.json();
+
+        if (res.ok) {
+          section.style.display = 'block';
+          ideaText.innerHTML = `
+            <strong>Theme:</strong> ${data.theme}<br/>
+            <strong>Event Location:</strong> ${data.location || 'N/A'}<br/><br/>
+            ${data.ideas ? data.ideas.join('<br>') : 'No textual ideas generated.'}
+          `;
+
+          if (data.image_url) {
+            const img = document.createElement('img');
+            img.src = data.image_url;
+            img.alt = "AI-generated decoration";
+            imageContainer.appendChild(img);
+          }
+        } else {
+          alert(data.error || "Failed to generate ideas");
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Network error while fetching decoration ideas.");
+      }
+    });
+  </script>
+</body>
+</html>

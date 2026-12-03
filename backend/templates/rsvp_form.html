@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RSVP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-r from-indigo-900 via-purple-800 to-indigo-900 min-h-screen flex items-center justify-center">
+  <main class="w-full max-w-3xl p-8">
+    <!-- Header -->
+    <h1 class="text-4xl font-bold text-center text-white mb-8 drop-shadow-lg">🎉 RSVP to this Event</h1>
+    <p class="text-center text-purple-200 mb-6">Event ID: <strong class="text-white">{{ event_id }}</strong></p>
+    <!-- RSVP Form -->
+    <form id="rsvpForm" class="bg-white/10 backdrop-blur-lg shadow-xl rounded-2xl p-8 space-y-6 text-white border border-purple-400/30">
+      <h2 class="text-2xl font-semibold mb-4">📝 Fill your RSVP details</h2>
+
+      <label class="block">
+        <span class="text-sm">Your Name</span>
+        <input type="text" id="guest_name" required class="w-full mt-1 px-3 py-2 rounded-lg bg-white/20 border border-purple-300 focus:ring-2 focus:ring-purple-400 outline-none">
+      </label>
+
+      <label class="block">
+        <span class="text-sm">How many are attending (including you)</span>
+        <input type="number" id="attendees_count" min="1" value="1" required class="w-full mt-1 px-3 py-2 rounded-lg bg-white/20 border border-purple-300 focus:ring-2 focus:ring-purple-400 outline-none">
+      </label>
+
+      <button type="submit" class="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-lg font-semibold shadow-lg">Submit RSVP</button>
+
+      <!-- Confirmation -->
+      <section id="confirmation" class="hidden bg-green-500/20 border border-green-400 p-4 rounded-lg mt-6">
+        <h3 class="text-xl font-semibold">🎉 Thank you for your RSVP!</h3>
+        <p>Your Guest ID: <strong id="guestIdDisplay" class="text-yellow-300"></strong></p>
+      </section>
+    </form>
+
+    <!-- QR Code Section -->
+    <section id="qrSection" class="hidden bg-white/10 backdrop-blur-lg shadow-xl rounded-2xl p-8 text-white border border-purple-400/30 mt-8 text-center">
+      <h3 class="text-2xl font-semibold mb-4">📱 Your QR Code</h3>
+      <p class="text-sm mb-4">Scan this at the venue for check-in. It is valid for the number of attendees you submitted.</p>
+      <div id="qrContainer" class="flex justify-center mb-4"></div>
+
+      <div class="flex gap-3 justify-center">
+        <button id="downloadQR" class="py-2 px-4 rounded-lg bg-purple-600 hover:bg-purple-700">Download QR</button>
+        <button id="shareWhatsBtn" class="py-2 px-4 rounded-lg bg-green-600 hover:bg-green-700">Share on WhatsApp</button>
+      </div>
+      <p id="scanInfo" class="mt-4 text-sm text-purple-200"></p>
+    </section>
+  </main>
+
+  <script>
+    const eventId = "{{ event_id }}";
+    const form = document.getElementById('rsvpForm');
+    const qrSection = document.getElementById('qrSection');
+    const qrContainer = document.getElementById('qrContainer');
+    const downloadQR = document.getElementById('downloadQR');
+    const shareWhatsBtn = document.getElementById('shareWhatsBtn');
+    const scanInfo = document.getElementById('scanInfo');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        guest_name: document.getElementById('guest_name').value,
+        attendees_count: document.getElementById('attendees_count').value
+      };
+
+      try {
+        const res = await fetch(`/submit_rsvp/${eventId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        if (res.ok) {
+          // Show confirmation with Guest ID
+          document.getElementById('guestIdDisplay').textContent = json.guest_id;
+          document.getElementById('confirmation').classList.remove('hidden');
+
+          // Show QR section
+          qrSection.classList.remove('hidden');
+          const img = document.createElement('img');
+          img.alt = 'QR Code';
+          img.className = "mx-auto rounded-lg shadow-lg border border-purple-400";
+          img.src = `data:image/png;base64,${json.qr_code}`;
+          qrContainer.innerHTML = '';
+          qrContainer.appendChild(img);
+
+          // Provide download
+          downloadQR.onclick = () => {
+            const a = document.createElement('a');
+            a.href = img.src;
+            a.download = `rsvp-${eventId}.png`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          };
+
+          // Share via WhatsApp
+          const checkinUrl = json.checkin_url || json.qr_url || json.rsvp_url || `${location.origin}/rsvp/${eventId}`;
+          shareWhatsBtn.onclick = () => {
+            const text = `My RSVP: ${checkinUrl}`;
+            const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+            window.open(url, '_blank');
+          };
+
+          // Show scans left
+          scanInfo.textContent = `Scans allowed: ${json.scans_left ?? 'as submitted'}`;
+        } else {
+          alert(json.message || 'Failed to submit RSVP');
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Network or server error.');
+      }
+    });
+  </script>
+</body>
+</html>

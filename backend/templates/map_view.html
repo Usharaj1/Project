@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Venue Recommendation Map</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+</head>
+<body class="bg-gradient-to-r from-indigo-900 via-purple-800 to-indigo-900 h-screen flex flex-col">
+
+<header class="p-4 text-center text-white text-2xl font-bold bg-purple-800 shadow-lg">
+  🗺️ Pick a Venue Location
+</header>
+
+<main class="flex-1 relative">
+
+  <!-- Map -->
+  <div id="map" class="absolute inset-0 rounded-lg z-0"></div>
+
+  <!-- Search / Manual Selection Panel -->
+  <div class="absolute bottom-6 left-1/2 transform -translate-x-1/2 bg-white/80 backdrop-blur-md rounded-xl shadow-xl p-4 w-11/12 md:w-1/2 text-center z-10">
+    <input id="cityInput" placeholder="Enter city, state or country..." 
+           class="w-full px-3 py-2 rounded-lg bg-gray-100 border border-purple-400 text-gray-800 mb-2">
+    <button id="goCityBtn" class="w-full py-2 rounded-xl bg-purple-500 hover:bg-purple-600 text-white font-semibold shadow-md mb-3">
+      Go to Location
+    </button>
+
+    <p class="text-gray-800 font-semibold mb-2">📍 Click on the map to select a venue</p>
+    <input id="selectedAddress" readonly placeholder="Selected address will appear here..." 
+           class="w-full px-3 py-2 rounded-lg bg-gray-100 border border-purple-400 text-gray-800 mb-2">
+    <button id="confirmBtn" class="mt-3 w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold shadow-lg">
+      Confirm Venue
+    </button>
+  </div>
+
+  <!-- Floating Venue List Panel -->
+  <div id="venueList" class="absolute top-0 right-0 mt-16 mr-4 max-h-[70%] w-80 overflow-y-auto bg-white/90 backdrop-blur-md rounded-xl shadow-xl p-4 z-20">
+    <h2 class="font-bold text-lg mb-2">Suggested Venues</h2>
+    <div id="venuesContainer"></div>
+  </div>
+
+</main>
+
+<script>
+const map = L.map('map').setView([17.3850, 78.4867], 12); // Default: Hyderabad
+L.tileLayer('https://tiles.stadiamaps.com/tiles/osm_bright/{z}/{x}/{y}{r}.png?api_key=2249923d-dcfb-4974-b11f-12061c749e30', {
+  maxZoom: 20,
+  attribution: '&copy; <a href="https://www.stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+
+let marker;
+let selectedCoords = null;
+let selectedAddress = "";
+
+// Reverse geocode coordinates to address using StadiaMaps
+async function getAddress(lat, lng) {
+  try {
+    const res = await fetch(`https://api.stadiamaps.com/geocoding/v1/reverse?lat=${lat}&lon=${lng}`, {
+      headers: {
+        'X-API-Key': '2249923d-dcfb-4974-b11f-12061c749e30'
+      }
+    });
+    const data = await res.json();
+    if (data.features && data.features.length > 0) {
+      return data.features[0].properties.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    }
+  } catch (error) {
+    console.error('StadiaMaps geocoding error:', error);
+  }
+  
+  // Fallback to OpenStreetMap
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+    const data = await res.json();
+    return data.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  } catch (error) {
+    console.error('Fallback geocoding error:', error);
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  }
+}
+
+// Go to city and fetch nearby halls
+async function goToCity(cityName) {
+  if (!cityName) return alert("Please enter a location!");
+  try {
+    // Try StadiaMaps geocoding first
+    let lat, lon;
+    try {
+      const geoRes = await fetch(`https://api.stadiamaps.com/geocoding/v1/search?text=${encodeURIComponent(cityName)}&limit=1`, {
+        headers: {
+          'X-API-Key': '2249923d-dcfb-4974-b11f-12061c749e30'
+        }
+      });
+      const geoData = await geoRes.json();
+      if (geoData.features && geoData.features.length > 0) {
+        const coords = geoData.features[0].geometry.coordinates;
+        lat = coords[1];
+        lon = coords[0];
+      } else {
+        throw new Error('No results from StadiaMaps');
+      }
+    } catch (error) {
+      console.error('StadiaMaps geocoding error:', error);
+      // Fallback to OpenStreetMap
+      const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${cityName}`);
+      const geoData = await geoRes.json();
+      if (geoData.length === 0) return alert("Location not found!");
+      lat = parseFloat(geoData[0].lat);
+      lon = parseFloat(geoData[0].lon);
+    }
+
+    map.setView([lat, lon], 13);
+
+    // Remove old markers
+    map.eachLayer(layer => {
+      if (layer instanceof L.Marker && layer !== marker) map.removeLayer(layer);
+    });
+
+    // Fetch nearby halls dynamically (Overpass API)
+    const query = `[out:json];node["amenity"="conference_centre"](around:10000,${lat},${lon});out;`;
+    const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
+    const hallsRes = await fetch(url);
+    const hallsData = await hallsRes.json();
+    const halls = hallsData.elements || [];
+
+    halls.forEach(hall => {
+      L.marker([hall.lat, hall.lon]).addTo(map)
+        .bindPopup(hall.tags?.name || "Unnamed Hall");
+    });
+
+  } catch (err) {
+    console.error(err);
+    alert("Error fetching location or nearby halls.");
+  }
+}
+
+// Map click to manually select venue
+map.on('click', async (e) => {
+  const { lat, lng } = e.latlng;
+  selectedCoords = { lat, lng };
+  selectedAddress = await getAddress(lat, lng);
+
+  document.getElementById('selectedAddress').value = selectedAddress;
+
+  if (marker) map.removeLayer(marker);
+  marker = L.marker([lat, lng]).addTo(map).bindPopup("Selected Venue").openPopup();
+});
+
+// Confirm venue
+document.getElementById('confirmBtn').addEventListener('click', () => {
+  if (!selectedCoords) {
+    alert("Please select a venue on the map first!");
+    return;
+  }
+  localStorage.setItem("selectedVenue", JSON.stringify({
+    address: selectedAddress,
+    lat: selectedCoords.lat,
+    lng: selectedCoords.lng
+  }));
+  alert("Venue confirmed! ✅");
+  window.location.href = "/";
+});
+
+// Go button click
+document.getElementById('goCityBtn').addEventListener('click', () => {
+  const city = document.getElementById('cityInput').value;
+  goToCity(city);
+
+  loadVenueSuggestionsByLocation(city);
+});
+
+// ---------- Venue Suggestions Panel ----------
+/*async function loadVenueSuggestions(eventId) {
+  const res = await fetch(`/venue_suggestions/${eventId}`);
+  const data = await res.json();
+  const venues = data.venues || data.results || [];
+
+  const container = document.getElementById('venuesContainer');
+  container.innerHTML = '';
+
+  venues.forEach(v => {
+    const photoUrl = v.photo_reference 
+      ? `/place_photo?ref=${v.photo_reference}&maxwidth=200`
+      : 'https://via.placeholder.com/200x120?text=No+Image';
+
+    const rating = v.rating ? v.rating.toFixed(1) : 'N/A';
+    const reviews = v.user_ratings_total || 0;
+
+    const venueCard = document.createElement('div');
+    venueCard.className = 'mb-3 p-2 rounded-lg border border-gray-300 hover:shadow-md cursor-pointer';
+    venueCard.innerHTML = `
+      <img src="${photoUrl}" class="w-full h-32 object-cover rounded-md mb-1">
+      <h3 class="font-semibold">${v.name}</h3>
+      <p class="text-sm text-gray-700">${v.address || v.formatted_address || 'Address not found'}</p>
+      <p class="text-sm text-yellow-500">⭐ ${rating} (${reviews} reviews)</p>
+      <a href="https://www.stadiamaps.com/map?lat=${v.latitude || ''}&lon=${v.longitude || ''}&zoom=15" target="_blank" class="text-blue-500 underline text-sm">View on StadiaMaps</a>
+      <button class="mt-1 w-full py-1 bg-purple-500 hover:bg-purple-600 text-white rounded-md font-semibold selectBtn">Check Availability</button>
+    `;
+    container.appendChild(venueCard);
+
+    venueCard.querySelector('.selectBtn').addEventListener('click', async () => {
+      const date = prompt("Enter event date (YYYY-MM-DD)");
+      const time = prompt("Enter event time (HH:MM)");
+      if(!date || !time) return;
+
+      const slotRes = await fetch('/check_slot', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({date, time, location: v.address || v.formatted_address})
+      });
+      const slotData = await slotRes.json();
+      if(slotData.available){
+        alert("Slot available! Venue selected ✅");
+        localStorage.setItem('selectedVenue', JSON.stringify({
+          address: v.address || v.formatted_address,
+          name: v.name,
+          lat: v.geometry?.location?.lat || null,
+          lng: v.geometry?.location?.lng || null
+        }));
+      } else {
+        alert(`Slot unavailable. Already booked for "${slotData.event_name}" ❌`);
+      }
+    });
+  });
+}*/
+
+async function loadVenueSuggestionsByLocation(location) {
+  if (!location) return;
+
+  try {
+    const res = await fetch(`/venue_suggestions_by_location?location=${encodeURIComponent(location)}`);
+    const data = await res.json();
+    const venues = data.venues || data.results || [];
+
+    const container = document.getElementById('venuesContainer');
+    container.innerHTML = '';
+
+    if (!venues.length) {
+      container.innerHTML = "<p>No venues found</p>";
+      return;
+    }
+
+    venues.forEach(v => {
+      const photoUrl = v.photo_reference 
+        ? `/place_photo?ref=${v.photo_reference}&maxwidth=200`
+        : 'https://via.placeholder.com/200x120?text=No+Image';
+
+      const rating = v.rating ? v.rating.toFixed(1) : 'N/A';
+      const reviews = v.user_ratings_total || 0;
+
+      const venueCard = document.createElement('div');
+      venueCard.className = 'mb-3 p-2 rounded-lg border border-gray-300 hover:shadow-md cursor-pointer';
+
+      venueCard.innerHTML = `
+        <img src="${photoUrl}" class="w-full h-32 object-cover rounded-md mb-1">
+        <h3 class="font-semibold">${v.name}</h3>
+        <p class="text-sm text-gray-700">${v.address || v.formatted_address || 'Address not found'}</p>
+        <p class="text-sm text-yellow-500">⭐ ${rating} (${reviews} reviews)</p>
+        <a href="https://www.stadiamaps.com/map?lat=${v.latitude || ''}&lon=${v.longitude || ''}&zoom=15" target="_blank" class="text-blue-500 underline text-sm">View on StadiaMaps</a>
+        <button class="mt-1 w-full py-1 bg-purple-500 hover:bg-purple-600 text-white rounded-md font-semibold selectBtn">Check Availability</button>
+      `;
+
+      container.appendChild(venueCard);
+
+      /*venueCard.querySelector('.selectBtn').addEventListener('click', async () => {
+        const date = prompt("Enter event date (YYYY-MM-DD)");
+        const time = prompt("Enter event time (HH:MM)");
+        const formData = JSON.parse(localStorage.getItem("eventFormData"));
+
+        if (!formData) {
+          alert("Event details missing!");
+          return;
+        }
+
+        const date = formData.date;
+        const time = formData.time;
+
+
+        if (!date || !time) return;
+
+        const slotRes = await fetch('/check_slot', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            date,
+            time,
+            location: v.address || v.formatted_address
+          })
+        });
+
+        const slotData = await slotRes.json();
+
+        if (slotData.available) {
+          alert("Slot available! Venue selected ✅");
+
+          localStorage.setItem('selectedVenue', JSON.stringify({
+            address: v.address || v.formatted_address,
+            name: v.name,
+            lat: v.latitude || null,
+            lng: v.longitude || null
+          }));
+
+        } else {
+          alert(`Slot unavailable. Already booked for "${slotData.event_name}" ❌`);
+        }
+        window.location.href = "/";
+      });*/
+
+      venueCard.querySelector('.selectBtn').addEventListener('click', async () => {
+
+        /*const formData = JSON.parse(localStorage.getItem("eventFormData"));
+
+        if (!formData) {
+          alert("Event details missing!");
+          return;
+        }
+
+        const date = formData.date;
+        const time = formData.time;*/
+        const date = prompt("Enter event date (YYYY-MM-DD)");
+        const time = prompt("Enter event time (HH:MM)");
+
+        if (!date || !time) {
+          alert("Date and time are required!");
+          return;
+        }
+
+        const slotRes = await fetch('/check_slot', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            date,
+            time,
+            location: v.address || v.formatted_address
+          })
+        });
+
+        const slotData = await slotRes.json();
+
+        if (slotData.available) {
+
+        // ✅ STEP 1: SAVE SELECTED VENUE
+          const selected = {
+            name: v.name,
+            address: v.address || v.formatted_address,
+            lat: v.latitude || null,
+            lng: v.longitude || null
+          };
+
+          localStorage.setItem("selectedVenue", JSON.stringify(selected));
+
+          console.log("✅ Venue selected:", selected); // debug
+
+        // ✅ STEP 2: VISUAL FEEDBACK (important)
+          venueCard.style.border = "2px solid green";
+          venueCard.style.background = "#d1fae5";
+
+          alert("✅ Venue selected successfully!");
+
+        // ✅ STEP 3: REDIRECT AFTER SHORT DELAY
+          setTimeout(() => {
+            window.location.href = "/";
+          }, 800);
+
+        } else {
+            alert(`❌ Slot unavailable (${slotData.event_name})`);
+          }
+      });
+
+
+    });
+
+  } catch (err) {
+    console.error("Error loading venues:", err);
+  }
+}
+
+// Load venue suggestions on page load (example eventId)
+const eventId = localStorage.getItem("eventId") || "testEvent123";
+if (eventId) {
+  loadVenueSuggestions(eventId);
+} else {
+  console.log("No eventId found → skipping backend suggestions");
+}
+//loadVenueSuggestions(eventId);
+</script>
+
+</body>
+</html>

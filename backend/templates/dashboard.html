@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ event.name }} - Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+</head>
+<body class="rounded-2xl shadow-lg p-6 bg-gradient-to-r from-purple-400 via purple-300 to-purple-400 font-sans text-gray-900">
+
+  <!-- Navbar -->
+  <nav class="bg-purple-200 bg-opacity-70 shadow-lg px-6 py-4 flex justify-between items-center rounded-b-2xl">
+    <h1 class="text-2xl font-bold text-purple-900">{{ event.name }} Dashboard</h1>
+    <p class="text-purple-700">📍 {{ event.location }} | 🗓 {{ event.date }} | ⏰ {{ event.time }}</p>
+  </nav>
+
+  <!-- Main Container -->
+  <main class="p-8">
+    <!-- Stats Section -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div class="rounded-2xl shadow-lg p-6 bg-gradient-to-r from-purple-300 to-purple-300">
+        <h2 class="text-lg font-semibold text-purple-700">Total RSVPs</h2>
+        <p id="totalRsvps" class="text-4xl font-bold text-purple-900 mt-2">0</p>
+      </div>
+
+      <div class="rounded-2xl shadow-lg p-6 bg-gradient-to-r from-purple-300 to-purple-300">
+        <h2 class="text-lg font-semibold text-purple-700">Total Attendees</h2>
+        <p id="totalAttendees" class="text-4xl font-bold text-purple-900 mt-2">0</p>
+      </div>
+
+      <div class="rounded-2xl shadow-lg p-6 bg-gradient-to-r from-purple-300 to-purple-300">
+        <h2 class="text-lg font-semibold text-purple-700">Checked In</h2>
+        <p id="checkedIn" class="text-4xl font-bold text-purple-900 mt-2">0</p>
+      </div>
+    </div>
+
+    <!-- Chart Section -->
+    <div class="rounded-2xl shadow-lg p-6 mt-8 bg-gradient-to-r from-purple-300 to-purple-300">
+      <h2 class="text-xl font-semibold text-purple-900 mb-4">📊 RSVP vs Check-in</h2>
+      <canvas id="rsvpChart" class="max-h-[400px]"></canvas>
+    </div>
+  </main>
+
+  <!-- Firebase + Chart.js -->
+  <script>
+  const eventId = "{{ event.event_id }}";
+
+  // Chart.js setup
+  const ctx = document.getElementById("rsvpChart").getContext("2d");
+  const rsvpChart = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: ["RSVPs", "Checked In"],
+      datasets: [{
+        label: "Attendees",
+        data: [0, 0],
+        backgroundColor: ["#ba68c8", "#7b06d4"],
+        borderRadius: 12
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { color: "#4a148c" }
+        },
+        x: { ticks: { color: "#4a148c" } }
+      }
+    }
+  });
+
+  // Function to update dashboard
+  async function updateDashboard() {
+    try {
+      const res = await fetch(`/event_stats/${eventId}`);
+      const data = await res.json();
+
+      document.getElementById("totalRsvps").innerText = data.total_rsvps;
+      document.getElementById("totalAttendees").innerText = data.total_attendees;
+      document.getElementById("checkedIn").innerText = data.checked_in;
+
+      rsvpChart.data.datasets[0].data = [data.total_attendees, data.checked_in];
+      rsvpChart.update();
+    } catch (err) {
+      console.error("Error fetching dashboard data:", err);
+    }
+  }
+
+  // Update every 10 seconds automatically
+  updateDashboard();
+  setInterval(updateDashboard, 10000);
+</script>
+
+</body>
+</html>

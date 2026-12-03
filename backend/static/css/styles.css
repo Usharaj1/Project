@@ -1,0 +1,128 @@
+/* --- GLOBAL RESET --- */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  font-family: "Poppins", Georgia, sans-serif;
+  background: linear-gradient(135deg, #684eea, #ac77d7);
+  color: #333;
+  min-height: 100%;
+  line-height: 1.6;
+  transition: background 0.5s ease, color 0.5s ease;
+  scroll-behavior: smooth;
+}
+
+/* --- NAVBAR --- */
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 40px;
+  background: rgba(255,255,255,0.2);
+  backdrop-filter: blur(12px);
+  border-radius: 0 0 20px 20px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+}
+
+.navbar .logo {
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 1px;
+}
+
+.navbar ul {
+  display: flex;
+  list-style: none;
+  gap: 24px;
+}
+
+.navbar ul li a {
+  color: #fff;
+  text-decoration: none;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 10px;
+  transition: all 0.3s ease;
+}
+
+.navbar ul li a:hover {
+  background: rgba(255,255,255,0.2);
+  color: #fce4ff;
+}
+
+/* --- HERO SECTION --- */
+.hero {
+  text-align: center;
+  padding: 80px 20px;
+  color: #fff;
+}
+
+.hero h1 {
+  font-size: 42px;
+  margin-bottom: 20px;
+}
+
+.hero p {
+  font-size: 18px;
+  max-width: 600px;
+  margin: 0 auto;
+  opacity: 0.9;
+}
+
+.hero button {
+  margin-top: 25px;
+  font-size: 18px;
+  padding: 14px 28px;
+}
+
+/* --- MAIN CONTAINER --- */
+.container {
+  max-width: 1100px;
+  margin: 50px auto;
+  padding: 30px;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(12px);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+}
+
+/* --- CARDS SECTION --- */
+.cards-section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 25px;
+  margin-top: 40px;
+}
+
+/* --- FOOTER --- */
+.footer {
+  text-align: center;
+  padding: 30px;
+  background: rgba(0,0,0,0.15);
+  margin-top: 60px;
+  border-radius: 20px 20px 0 0;
+  color: #eee;
+  font-size: 14px;
+}
+
+/* --- DARK MODE FIXES --- */
+body.dark-mode {
+  background: linear-gradient(135deg, #1c1c1c, #2a2a2a);
+  color: #eee;
+}
+body.dark-mode .container {
+  background: rgba(40, 40, 40, 0.8);
+}
+body.dark-mode .navbar {
+  background: rgba(30,30,30,0.8);
+}
+body.dark-mode .footer {
+  background: rgba(40,40,40,0.9);
+}

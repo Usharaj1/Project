@@ -1,0 +1,6 @@
+location,type,num_guests,budget,event_time,rating
+Bangalore,wedding,150,60000,evening,4.5
+Mumbai,birthday,30,10000,afternoon,3.8
+Delhi,conference,100,40000,morning,4.2
+Chennai,wedding,200,80000,evening,4.7
+Hyderabad,seminar,60,25000,morning,4.0

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Check-in / QR Scanner</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    #video { max-width: 100%; width: 480px; border-radius: 12px; }
+    #canvas { display:none; }
+  </style>
+</head>
+
+<body class="bg-gradient-to-r from-indigo-900 via-purple-800 to-indigo-900 min-h-screen flex items-center justify-center">
+
+  <main class="w-full max-w-4xl p-8">
+
+    <!-- Header -->
+    <h1 class="text-4xl font-bold text-center text-white mb-10 drop-shadow-lg">
+      🎟️ Guest Check-in
+    </h1>
+
+    <!-- Card -->
+    <div class="bg-white/10 backdrop-blur-lg shadow-xl rounded-2xl p-8 text-white border border-purple-400/30">
+
+      <p class="text-center text-gray-200 mb-6">
+        Paste guest ID / check-in URL or scan a QR code
+      </p>
+
+      <!-- Input Section -->
+      <div class="flex gap-3 mb-6">
+        <input id="guestInput"
+          placeholder="Paste guest ID or full check-in URL"
+          class="flex-1 px-3 py-2 rounded-lg bg-white/20 border border-purple-300 outline-none text-white placeholder-gray-300">
+
+        <button id="checkBtn"
+          class="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded-lg font-semibold shadow">
+          Validate
+        </button>
+      </div>
+
+      <hr class="border-purple-400/30 mb-6"/>
+
+      <!-- QR Scanner -->
+      <h3 class="text-lg font-semibold mb-3">📷 Scan QR Code</h3>
+
+      <div class="bg-white/20 p-4 rounded-xl flex flex-col items-center">
+
+        <video id="video" autoplay muted playsinline class="mb-4"></video>
+        <canvas id="canvas"></canvas>
+
+        <div class="flex gap-3 mb-2">
+          <button id="startScan"
+            class="px-4 py-2 bg-green-600 hover:bg-green-700 rounded-lg shadow">
+            Start Camera
+          </button>
+
+          <button id="stopScan" disabled
+            class="px-4 py-2 bg-red-600 hover:bg-red-700 rounded-lg shadow">
+            Stop Camera
+          </button>
+        </div>
+
+        <p id="scanStatus" class="text-sm text-gray-200"></p>
+      </div>
+
+      <!-- Result -->
+      <section id="checkResult" class="hidden mt-6 text-center">
+        <h3 class="text-lg font-semibold mb-2">Check-in Result</h3>
+        <div id="checkResultText" class="text-base"></div>
+      </section>
+
+    </div>
+
+  </main>
+
+  <!-- jsQR -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr/dist/jsQR.min.js"></script>
+
+  <!-- ✅ YOUR ORIGINAL SCRIPT (UNCHANGED) -->
+  <script>
+    const guestInput = document.getElementById('guestInput');
+    const checkBtn = document.getElementById('checkBtn');
+    const checkResult = document.getElementById('checkResult');
+    const checkResultText = document.getElementById('checkResultText');
+    const scanStatus = document.getElementById('scanStatus');
+
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const startScan = document.getElementById('startScan');
+    const stopScan = document.getElementById('stopScan');
+
+    let stream = null;
+    let scanning = false;
+    let scanInterval = null;
+
+    async function validateCheckin(idOrUrl) {
+      let guestId = idOrUrl.trim();
+      try {
+        const u = new URL(guestId);
+        guestId = u.pathname.split('/').filter(Boolean).pop();
+      } catch (_) {}
+
+      if (!guestId) { alert('No guest id supplied'); return; }
+
+      try {
+        const res = await fetch(`/checkin/${guestId}`, { method: 'GET' });
+        const json = await res.json();
+        checkResult.style.display = 'block';
+
+        if (res.ok) {
+          checkResultText.innerHTML = `
+            <p class="text-green-400 font-semibold">${json.message}</p>
+            ${json.remaining_scans !== undefined ? `<p>Remaining scans: ${json.remaining_scans}</p>` : ''}
+          `;
+        } else {
+          checkResultText.innerHTML = `<p class="text-red-400 font-semibold">${json.message || 'Check-in failed ❌'}</p>`;
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Server error while validating check-in');
+      }
+    }
+
+    checkBtn.addEventListener('click', () => {
+      validateCheckin(guestInput.value);
+    });
+
+    startScan.addEventListener('click', async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }});
+        video.srcObject = stream;
+        startScan.disabled = true;
+        stopScan.disabled = false;
+        scanning = true;
+        scanStatus.textContent = 'Scanning...';
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+
+        scanInterval = requestAnimationFrame(tick);
+      } catch (err) {
+        console.error(err);
+        alert('Unable to access camera.');
+      }
+    });
+
+    stopScan.addEventListener('click', () => {
+      stopCamera();
+    });
+
+    function stopCamera() {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+      }
+      scanning = false;
+      startScan.disabled = false;
+      stopScan.disabled = true;
+      scanStatus.textContent = 'Stopped';
+      if (scanInterval) cancelAnimationFrame(scanInterval);
+    }
+
+    function tick() {
+      if (!scanning) return;
+      if (video.readyState === video.HAVE_ENOUGH_DATA) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: "attemptBoth" });
+        if (code) {
+          scanStatus.textContent = 'QR detected: ' + code.data;
+          scanning = false;
+          stopCamera();
+          validateCheckin(code.data);
+          return;
+        } else {
+          scanStatus.textContent = 'Scanning...';
+        }
+      }
+      scanInterval = requestAnimationFrame(tick);
+    }
+
+    window.addEventListener('beforeunload', () => {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+    });
+  </script>
+
+</body>
+</html>
